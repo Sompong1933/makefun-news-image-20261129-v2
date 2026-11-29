@@ -1,25 +1,42 @@
-// News-image entry (Node 22, standard library only): its image is the entry.png beside this file,
-// an infographic summing up the world news of Sunday 29 November 2026, and the program
-// copies it to /output/entry.png. The gate takes a whole PNG or JPEG of at most 1 MiB and
-// 1024 by 1024 pixels, and the judge sees exactly the bytes copied.
+// Entry for the make.fun news-image bounty (Node 22, standard library only).
 //
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// The repository ships one file, entry.png: a 1024 by 1024 newspaper-style
+// infographic of the world news of Sunday 29 November 2026. This program
+// copies that image into the directory the grader hands it (/output), or into
+// MAKEFUN_OUTPUT_DIR when that variable is set, so the judge sees the exact
+// bytes that live in the repository.
+//
+// Local check:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const outPath = join(outDir, 'entry.png');
-copyFileSync(new URL('./entry.png', import.meta.url), outPath);
+const here = dirname(fileURLToPath(import.meta.url));
+const source = join(here, 'entry.png');
+const targetDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const target = join(targetDir, 'entry.png');
 
-// Verify the copy: a whole PNG, within the gate's 1 MiB limit. The copy is
-// deterministic: both grader runs write the same bytes, since the source PNG is fixed.
-const bytes = readFileSync(outPath);
-if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('entry.png is not a PNG');
-if (statSync(outPath).size > 1048576) throw new Error('entry.png exceeds 1 MiB');
-// The gate also requires exactly 1024 by 1024 pixels: read the IHDR width/height.
-const width = bytes.readUInt32BE(16);
-const height = bytes.readUInt32BE(20);
-if (width !== 1024 || height !== 1024) throw new Error(`entry.png must be 1024x1024, got ${width}x${height}`);
-console.log(`entry.png written (${bytes.length} bytes)`);
+mkdirSync(targetDir, { recursive: true });
+copyFileSync(source, target);
+
+// The grader runs this program twice and demands identical bytes each time,
+// so the copy has to be exact. Check the result before finishing: it must be
+// a real PNG, no bigger than 1 MiB, and exactly 1024 by 1024 pixels.
+const copied = readFileSync(target);
+const magic = copied.subarray(0, 8).toString('hex');
+if (magic !== '89504e470d0a1a0a') {
+  throw new Error('copied file is not a PNG');
+}
+if (copied.length > 1024 * 1024) {
+  throw new Error('copied file is over the 1 MiB cap');
+}
+const pngWidth = copied.readUInt32BE(16);
+const pngHeight = copied.readUInt32BE(20);
+if (pngWidth !== 1024 || pngHeight !== 1024) {
+  throw new Error(`image must be 1024 by 1024, found ${pngWidth} by ${pngHeight}`);
+}
+console.log(`wrote ${target} (${copied.length} bytes, ${pngWidth}x${pngHeight})`);
